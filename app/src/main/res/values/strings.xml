@@ -1,0 +1,86 @@
+<resources>
+    <string name="app_name">ArusKas</string>
+    <string name="app_tagline">Catat kas harian, pindai nota offline</string>
+
+    <!-- Auth -->
+    <string name="auth_title">Masuk ke ArusKas</string>
+    <string name="auth_subtitle">Koneksi internet hanya diperlukan saat masuk pertama kali. Setelah aktif, seluruh pencatatan dan scan nota berjalan penuh secara offline.</string>
+    <string name="auth_google_button">Masuk dengan Google</string>
+    <string name="auth_offline_warning">Perangkat sedang offline. Sambungkan ke internet untuk masuk pertama kali dengan akun Google Anda.</string>
+    <string name="auth_badge_offline_ready">Siap Offline Penuh</string>
+    <string name="auth_badge_local_db">Database Lokal Aman</string>
+    <string name="auth_badge_ocr">Scan Nota ML Kit</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Beranda</string>
+    <string name="nav_history">Riwayat</string>
+    <string name="nav_report">Laporan</string>
+    <string name="nav_profile">Akun</string>
+
+    <!-- Home -->
+    <string name="home_greeting">Ringkasan Kas</string>
+    <string name="home_net_balance">Saldo Bersih Bulan Ini</string>
+    <string name="home_income">Pemasukan</string>
+    <string name="home_expense">Pengeluaran</string>
+    <string name="home_quick_scan">Scan Nota</string>
+    <string name="home_quick_manual">Catat Manual</string>
+    <string name="home_recent_transactions">Transaksi Terbaru</string>
+    <string name="home_see_all">Lihat Semua</string>
+    <string name="home_empty_title">Belum ada catatan bulan ini</string>
+    <string name="home_empty_desc">Mulai dengan memindai struk belanja atau catat pemasukan dan pengeluaran secara manual.</string>
+    <string name="status_offline_mode">Mode Offline Aktif</string>
+    <string name="status_online_mode">Terhubung</string>
+
+    <!-- Scan & Form -->
+    <string name="entry_title_add">Catat Transaksi</string>
+    <string name="entry_title_edit">Edit Transaksi</string>
+    <string name="entry_title_scan">Hasil Scan Nota</string>
+    <string name="entry_scan_camera">Ambil Foto Kamera</string>
+    <string name="entry_scan_gallery">Pilih dari Galeri</string>
+    <string name="entry_ocr_processing">Membaca teks nota secara offline…</string>
+    <string name="entry_ocr_success">Nota berhasil dipindai. Periksa hasil sebelum menyimpan.</string>
+    <string name="entry_ocr_no_text">Teks tidak terbaca jelas. Silakan isi nominal secara manual.</string>
+    <string name="entry_field_title">Judul / Merchant</string>
+    <string name="entry_field_amount">Nominal (Rp)</string>
+    <string name="entry_field_category">Kategori</string>
+    <string name="entry_field_date">Tanggal</string>
+    <string name="entry_field_notes">Catatan (Opsional)</string>
+    <string name="entry_save">Simpan Transaksi</string>
+    <string name="entry_update">Perbarui Transaksi</string>
+    <string name="entry_cancel">Batal</string>
+    <string name="entry_error_title">Judul atau nama merchant wajib diisi.</string>
+    <string name="entry_error_amount">Masukkan nominal lebih dari Rp 0.</string>
+    <string name="camera_permission_rationale">Izin kamera dibutuhkan untuk memotret nota belanja secara langsung.</string>
+    <string name="camera_capture_button">Potret Nota</string>
+
+    <!-- History & Detail -->
+    <string name="history_title">Riwayat Transaksi</string>
+    <string name="history_search_hint">Cari merchant, kategori, atau catatan…</string>
+    <string name="history_filter_all">Semua</string>
+    <string name="history_empty">Tidak ada transaksi yang cocok dengan filter saat ini.</string>
+    <string name="detail_title">Detail Transaksi</string>
+    <string name="detail_receipt_photo">Bukti Nota Tersimpan</string>
+    <string name="detail_ocr_raw">Teks Hasil OCR</string>
+    <string name="detail_delete_title">Hapus Transaksi?</string>
+    <string name="detail_delete_message">Transaksi dan foto nota terkait akan dihapus permanen dari penyimpanan lokal.</string>
+    <string name="detail_delete_confirm">Hapus</string>
+
+    <!-- Reports & Export -->
+    <string name="report_title">Laporan Keuangan</string>
+    <string name="report_monthly_flow">Arus Kas Harian</string>
+    <string name="report_category_breakdown">Pengeluaran per Kategori</string>
+    <string name="report_export_csv">Ekspor CSV</string>
+    <string name="report_share_csv">Bagikan CSV</string>
+    <string name="report_export_success">Berkas CSV berhasil diekspor.</string>
+    <string name="report_export_empty">Tidak ada data transaksi pada bulan ini untuk diekspor.</string>
+
+    <!-- Profile -->
+    <string name="profile_title">Akun &amp; Pengaturan</string>
+    <string name="profile_guest_title">Mode Lokal (Tanpa Login)</string>
+    <string name="profile_guest_desc">Anda sedang menggunakan ArusKas secara offline tanpa akun. Masuk dengan Google kapan saja saat online—catatan lokal Anda akan otomatis digabungkan.</string>
+    <string name="profile_offline_card_title">Akses Offline Prioritas</string>
+    <string name="profile_offline_card_desc">Seluruh catatan transaksi, bukti nota, grafik, dan ekspor CSV tersimpan aman di perangkat dan tetap bekerja penuh tanpa koneksi internet.</string>
+    <string name="profile_sign_out">Keluar dari Akun</string>
+    <string name="profile_sign_out_title">Keluar dari Akun Google?</string>
+    <string name="profile_sign_out_desc">Aplikasi akan otomatis kembali ke mode lokal tanpa login di Beranda. Data akun Google Anda tetap tersimpan aman hingga Anda masuk kembali.</string>
+</resources>

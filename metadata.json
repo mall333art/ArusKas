@@ -1,0 +1,6 @@
+{
+  "name": "ArusKas",
+  "description": "Aplikasi pencatat pemasukan dan pengeluaran offline-first dengan pemindai nota OCR, grafik laporan bulanan, ekspor CSV, dan login Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
