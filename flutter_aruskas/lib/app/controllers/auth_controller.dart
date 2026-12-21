@@ -1,14 +1,13 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:get/get.dart';
+import 'package:flutter/foundation.dart';
 
 import '../services/auth_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/database_service.dart';
-import 'finance_controller.dart';
 
-class AuthController extends GetxController {
+class AuthController extends ChangeNotifier {
   AuthController({
     required AuthService authService,
     required DatabaseService databaseService,
@@ -21,84 +20,97 @@ class AuthController extends GetxController {
   final DatabaseService _databaseService;
   final ConnectivityService _connectivityService;
 
-  final Rxn<User> currentUser = Rxn<User>();
-  final RxBool isSigningIn = false.obs;
-  final RxnString authError = RxnString();
-
+  User? _currentUser;
+  bool _isSigningIn = false;
+  String? _authError;
+  String? _statusMessage;
   StreamSubscription<User?>? _authSub;
+  Future<void> Function({bool resetToHome})? _onSessionChanged;
+
+  User? get currentUser => _currentUser;
+  bool get isSigningIn => _isSigningIn;
+  String? get authError => _authError;
+  String? get statusMessage => _statusMessage;
+  bool get isOnline => _connectivityService.isOnline.value;
 
   String get activeUserId =>
-      currentUser.value?.uid ?? DatabaseService.localGuestUserId;
+      _currentUser?.uid ?? DatabaseService.localGuestUserId;
 
   String get displayName {
-    final user = currentUser.value;
+    final user = _currentUser;
     if (user == null) return 'Pengguna';
     if ((user.displayName ?? '').trim().isNotEmpty) return user.displayName!;
     if ((user.email ?? '').trim().isNotEmpty) return user.email!;
     return 'Pengguna';
   }
 
-  bool get isOnline => _connectivityService.isOnline.value;
+  void attachSessionListener(
+    Future<void> Function({bool resetToHome}) callback,
+  ) {
+    _onSessionChanged = callback;
+  }
 
-  @override
-  void onInit() {
-    super.onInit();
-    currentUser.value = _authService.currentUser;
+  void init() {
+    _currentUser = _authService.currentUser;
     _authSub = _authService.authStateChanges().listen((user) async {
-      final previousUid = currentUser.value?.uid;
-      currentUser.value = user;
+      final previousUid = _currentUser?.uid;
+      _currentUser = user;
+      notifyListeners();
+
       if (user != null && user.uid != previousUid) {
-        final migrated = await _databaseService.migrateGuestTransactionsToUser(user.uid);
-        if (Get.isRegistered<FinanceController>()) {
-          await Get.find<FinanceController>().loadTransactions();
-        }
+        final migrated = await _databaseService.migrateGuestTransactionsToUser(
+          user.uid,
+        );
         if (migrated > 0) {
-          Get.snackbar(
-            'Catatan Digabungkan',
-            '$migrated catatan lokal digabungkan ke akun Google Anda.',
-            snackPosition: SnackPosition.BOTTOM,
-          );
+          _statusMessage = '$migrated catatan lokal digabungkan ke akun Google Anda.';
+          notifyListeners();
         }
+        await _onSessionChanged?.call(resetToHome: false);
       } else if (user == null && previousUid != null) {
-        if (Get.isRegistered<FinanceController>()) {
-          final finance = Get.find<FinanceController>();
-          finance.setTab(0);
-          await finance.loadTransactions();
-        }
+        await _onSessionChanged?.call(resetToHome: true);
       }
     });
   }
 
+  void clearStatusMessage() {
+    if (_statusMessage != null) {
+      _statusMessage = null;
+      notifyListeners();
+    }
+  }
+
   Future<void> signInWithGoogle() async {
-    authError.value = null;
+    _authError = null;
     if (!_connectivityService.isOnline.value) {
-      authError.value =
+      _authError =
           'Perangkat sedang offline. Sambungkan internet untuk login dengan Google.';
+      notifyListeners();
       return;
     }
 
-    isSigningIn.value = true;
+    _isSigningIn = true;
+    notifyListeners();
     try {
       await _authService.signInWithGoogle();
     } catch (e) {
-      authError.value = e.toString().replaceFirst('Exception: ', '');
+      _authError = e.toString().replaceFirst('Exception: ', '');
     } finally {
-      isSigningIn.value = false;
+      _isSigningIn = false;
+      notifyListeners();
     }
   }
 
   Future<void> signOut() async {
     await _authService.signOut();
-    if (Get.isRegistered<FinanceController>()) {
-      final finance = Get.find<FinanceController>();
-      finance.setTab(0);
-      await finance.loadTransactions();
-    }
+    _currentUser = null;
+    _authError = null;
+    notifyListeners();
+    await _onSessionChanged?.call(resetToHome: true);
   }
 
   @override
-  void onClose() {
+  void dispose() {
     _authSub?.cancel();
-    super.onClose();
+    super.dispose();
   }
 }

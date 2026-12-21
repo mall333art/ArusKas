@@ -1,23 +1,40 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 
+import '../controllers/auth_controller.dart';
 import '../controllers/finance_controller.dart';
 import '../models/transaction_model.dart';
-import '../routes/app_routes.dart';
+import '../services/database_service.dart';
+import '../services/ocr_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
+import 'transaction_form_view.dart';
 
-class TransactionDetailView extends GetView<FinanceController> {
-  const TransactionDetailView({super.key});
+class TransactionDetailView extends StatelessWidget {
+  const TransactionDetailView({
+    super.key,
+    required this.transaction,
+    required this.financeController,
+    required this.databaseService,
+    required this.ocrService,
+    required this.authController,
+  });
+
+  final TransactionModel transaction;
+  final FinanceController financeController;
+  final DatabaseService databaseService;
+  final OcrService ocrService;
+  final AuthController authController;
 
   @override
   Widget build(BuildContext context) {
-    final tx = Get.arguments as TransactionModel;
+    final tx = transaction;
     final isIncome = tx.type == TransactionType.income;
-    final amountColor = isIncome ? AppTheme.emeraldPrimary : AppTheme.expenseCoral;
-    final badgeBg = isIncome ? AppTheme.emeraldContainer : AppTheme.expenseContainer;
+    final amountColor =
+        isIncome ? AppTheme.emeraldPrimary : AppTheme.expenseCoral;
+    final badgeBg =
+        isIncome ? AppTheme.emeraldContainer : AppTheme.expenseContainer;
     final badgeFg =
         isIncome ? AppTheme.onEmeraldContainer : AppTheme.onExpenseContainer;
 
@@ -30,14 +47,23 @@ class TransactionDetailView extends GetView<FinanceController> {
         actions: [
           IconButton(
             onPressed: () {
-              Get.back();
-              Get.toNamed(AppRoutes.transactionForm, arguments: tx);
+              Navigator.of(context).pushReplacement<String, void>(
+                MaterialPageRoute(
+                  builder: (_) => TransactionFormView(
+                    databaseService: databaseService,
+                    ocrService: ocrService,
+                    authController: authController,
+                    financeController: financeController,
+                    initialTransaction: tx,
+                  ),
+                ),
+              );
             },
             icon: const Icon(Icons.edit_rounded),
             tooltip: 'Edit transaksi',
           ),
           IconButton(
-            onPressed: () => _confirmDelete(tx),
+            onPressed: () => _confirmDelete(context, tx),
             icon: const Icon(Icons.delete_rounded, color: AppTheme.expenseCoral),
             tooltip: 'Hapus transaksi',
           ),
@@ -53,7 +79,10 @@ class TransactionDetailView extends GetView<FinanceController> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: badgeBg,
                       borderRadius: BorderRadius.circular(999),
@@ -113,7 +142,10 @@ class TransactionDetailView extends GetView<FinanceController> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Catatan', style: Theme.of(context).textTheme.bodySmall),
+                    Text(
+                      'Catatan',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                     const SizedBox(height: 4),
                     Text(tx.notes, style: Theme.of(context).textTheme.bodyLarge),
                   ],
@@ -135,8 +167,9 @@ class TransactionDetailView extends GetView<FinanceController> {
                     ),
                     const SizedBox(height: 10),
                     GestureDetector(
-                      onTap: () => Get.dialog(
-                        Dialog.fullscreen(
+                      onTap: () => showDialog<void>(
+                        context: context,
+                        builder: (dialogContext) => Dialog.fullscreen(
                           backgroundColor: Colors.black,
                           child: Stack(
                             children: [
@@ -149,12 +182,14 @@ class TransactionDetailView extends GetView<FinanceController> {
                                 top: 24,
                                 right: 16,
                                 child: IconButton(
-                                  onPressed: () => Get.back(),
+                                  onPressed: () =>
+                                      Navigator.of(dialogContext).pop(),
                                   icon: const Icon(
                                     Icons.close_rounded,
                                     color: Colors.white,
                                     size: 28,
                                   ),
+                                  tooltip: 'Tutup pratinjau',
                                 ),
                               ),
                             ],
@@ -199,24 +234,21 @@ class TransactionDetailView extends GetView<FinanceController> {
     );
   }
 
-  void _confirmDelete(TransactionModel tx) {
-    Get.dialog(
-      AlertDialog(
+  Future<void> _confirmDelete(BuildContext context, TransactionModel tx) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Hapus Transaksi?'),
         content: const Text(
           'Transaksi dan foto nota terkait akan dihapus permanen dari penyimpanan lokal.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Get.back(),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('Batal'),
           ),
           TextButton(
-            onPressed: () async {
-              Get.back();
-              await controller.deleteTransaction(tx);
-              Get.back();
-            },
+            onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text(
               'Hapus',
               style: TextStyle(color: AppTheme.expenseCoral),
@@ -225,5 +257,12 @@ class TransactionDetailView extends GetView<FinanceController> {
         ],
       ),
     );
+
+    if (confirmed == true) {
+      final result = await financeController.deleteTransaction(tx);
+      if (context.mounted) {
+        Navigator.of(context).pop(result.message);
+      }
+    }
   }
 }

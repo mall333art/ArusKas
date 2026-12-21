@@ -1,12 +1,11 @@
 import 'dart:io';
 
-import 'package:get/get.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/transaction_model.dart';
 
-class DatabaseService extends GetxService {
+class DatabaseService {
   static const String localGuestUserId = 'local_guest';
   static const String _dbName = 'aruskas_local.db';
   static const String _tableName = 'transactions';

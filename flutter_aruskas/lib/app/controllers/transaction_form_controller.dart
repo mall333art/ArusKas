@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../models/transaction_model.dart';
@@ -10,16 +9,33 @@ import '../services/ocr_service.dart';
 import 'auth_controller.dart';
 import 'finance_controller.dart';
 
-class TransactionFormController extends GetxController {
+class TransactionFormController extends ChangeNotifier {
   TransactionFormController({
     required DatabaseService databaseService,
     required OcrService ocrService,
     required AuthController authController,
     required FinanceController financeController,
+    TransactionModel? initialTransaction,
+    bool openCameraOnStart = false,
   })  : _databaseService = databaseService,
         _ocrService = ocrService,
         _authController = authController,
-        _financeController = financeController;
+        _financeController = financeController {
+    if (initialTransaction != null) {
+      editingId = initialTransaction.id;
+      originalCreatedAt = initialTransaction.createdAt;
+      type = initialTransaction.type;
+      titleController.text = initialTransaction.title;
+      amountController.text = initialTransaction.amount.toString();
+      category = initialTransaction.category;
+      transactionDate = initialTransaction.transactionDate;
+      notesController.text = initialTransaction.notes;
+      receiptImagePath = initialTransaction.receiptImagePath;
+      ocrRawText = initialTransaction.ocrRawText;
+    } else if (openCameraOnStart) {
+      Future.microtask(() => pickAndScanReceipt(ImageSource.camera));
+    }
+  }
 
   final DatabaseService _databaseService;
   final OcrService _ocrService;
@@ -31,58 +47,43 @@ class TransactionFormController extends GetxController {
   final TextEditingController amountController = TextEditingController();
   final TextEditingController notesController = TextEditingController();
 
-  final RxnInt editingId = RxnInt();
-  final RxnInt originalCreatedAt = RxnInt();
-  final Rx<TransactionType> type = TransactionType.expense.obs;
-  final RxString category =
-      ArusKasCategories.defaultFor(TransactionType.expense).obs;
-  final RxInt transactionDate = DateTime.now().millisecondsSinceEpoch.obs;
-  final RxnString receiptImagePath = RxnString();
-  final RxnString ocrRawText = RxnString();
-  final RxBool isScanningOcr = false.obs;
-  final RxnString ocrFeedback = RxnString();
-  final RxnString titleError = RxnString();
-  final RxnString amountError = RxnString();
-  final RxBool isSaving = false.obs;
-
-  @override
-  void onInit() {
-    super.onInit();
-    final args = Get.arguments;
-    if (args is TransactionModel) {
-      editingId.value = args.id;
-      originalCreatedAt.value = args.createdAt;
-      type.value = args.type;
-      titleController.text = args.title;
-      amountController.text = args.amount.toString();
-      category.value = args.category;
-      transactionDate.value = args.transactionDate;
-      notesController.text = args.notes;
-      receiptImagePath.value = args.receiptImagePath;
-      ocrRawText.value = args.ocrRawText;
-    } else if (args is Map<String, dynamic> && args['openCamera'] == true) {
-      Future.microtask(() => pickAndScanReceipt(ImageSource.camera));
-    }
-  }
+  int? editingId;
+  int? originalCreatedAt;
+  TransactionType type = TransactionType.expense;
+  String category = ArusKasCategories.defaultFor(TransactionType.expense);
+  int transactionDate = DateTime.now().millisecondsSinceEpoch;
+  String? receiptImagePath;
+  String? ocrRawText;
+  bool isScanningOcr = false;
+  String? ocrFeedback;
+  String? titleError;
+  String? amountError;
+  bool isSaving = false;
 
   void setType(TransactionType nextType) {
-    type.value = nextType;
+    type = nextType;
     final allowed = ArusKasCategories.forType(nextType);
-    if (!allowed.contains(category.value)) {
-      category.value = allowed.first;
+    if (!allowed.contains(category)) {
+      category = allowed.first;
     }
+    notifyListeners();
   }
 
-  void setCategory(String nextCategory) => category.value = nextCategory;
+  void setCategory(String nextCategory) {
+    category = nextCategory;
+    notifyListeners();
+  }
 
   void setDate(DateTime date) {
-    transactionDate.value = date.millisecondsSinceEpoch;
+    transactionDate = date.millisecondsSinceEpoch;
+    notifyListeners();
   }
 
   void clearReceipt() {
-    receiptImagePath.value = null;
-    ocrRawText.value = null;
-    ocrFeedback.value = null;
+    receiptImagePath = null;
+    ocrRawText = null;
+    ocrFeedback = null;
+    notifyListeners();
   }
 
   Future<void> pickAndScanReceipt(ImageSource source) async {
@@ -94,103 +95,108 @@ class TransactionFormController extends GetxController {
       );
       if (picked == null) return;
 
-      isScanningOcr.value = true;
-      ocrFeedback.value = null;
-      setType(TransactionType.expense);
+      isScanningOcr = true;
+      ocrFeedback = null;
+      type = TransactionType.expense;
+      final allowed = ArusKasCategories.forType(type);
+      if (!allowed.contains(category)) {
+        category = allowed.first;
+      }
+      notifyListeners();
 
       final parsed = await _ocrService.scanReceiptFile(File(picked.path));
       if (parsed.merchantName.isNotEmpty) {
         titleController.text = parsed.merchantName;
-        titleError.value = null;
+        titleError = null;
       }
       if (parsed.totalAmount != null) {
         amountController.text = parsed.totalAmount.toString();
-        amountError.value = null;
+        amountError = null;
       }
       if (parsed.detectedDateMillis != null) {
-        transactionDate.value = parsed.detectedDateMillis!;
+        transactionDate = parsed.detectedDateMillis!;
       }
       if (ArusKasCategories.expenseCategories.contains(parsed.suggestedCategory)) {
-        category.value = parsed.suggestedCategory;
+        category = parsed.suggestedCategory;
       }
 
-      receiptImagePath.value = parsed.savedImagePath;
-      ocrRawText.value = parsed.rawText.isEmpty ? null : parsed.rawText;
-      ocrFeedback.value = parsed.rawText.isEmpty
+      receiptImagePath = parsed.savedImagePath;
+      ocrRawText = parsed.rawText.isEmpty ? null : parsed.rawText;
+      ocrFeedback = parsed.rawText.isEmpty
           ? 'Teks tidak terbaca jelas. Silakan isi nominal secara manual.'
           : 'Nota berhasil dipindai secara offline. Periksa nominal sebelum menyimpan.';
     } catch (e) {
-      ocrFeedback.value = 'Gagal memindai gambar nota: $e';
+      ocrFeedback = 'Gagal memindai gambar nota: $e';
     } finally {
-      isScanningOcr.value = false;
+      isScanningOcr = false;
+      notifyListeners();
     }
   }
 
-  Future<void> saveTransaction() async {
+  Future<({bool saved, String? message})> saveTransaction() async {
     final trimmedTitle = titleController.text.trim();
     final digitsOnly = amountController.text.replaceAll(RegExp(r'[^0-9]'), '');
     final parsedAmount = int.tryParse(digitsOnly) ?? 0;
 
     var hasError = false;
     if (trimmedTitle.isEmpty) {
-      titleError.value = 'Judul atau nama merchant wajib diisi.';
+      titleError = 'Judul atau nama merchant wajib diisi.';
       hasError = true;
     } else {
-      titleError.value = null;
+      titleError = null;
     }
 
     if (parsedAmount <= 0) {
-      amountError.value = 'Masukkan nominal lebih dari Rp 0.';
+      amountError = 'Masukkan nominal lebih dari Rp 0.';
       hasError = true;
     } else {
-      amountError.value = null;
+      amountError = null;
     }
 
-    if (hasError) return;
+    if (hasError) {
+      notifyListeners();
+      return (saved: false, message: null);
+    }
 
-    isSaving.value = true;
+    isSaving = true;
+    notifyListeners();
     try {
       final model = TransactionModel(
-        id: editingId.value,
+        id: editingId,
         userId: _authController.activeUserId,
-        type: type.value,
+        type: type,
         title: trimmedTitle,
         amount: parsedAmount,
-        category: category.value,
-        transactionDate: transactionDate.value,
+        category: category,
+        transactionDate: transactionDate,
         notes: notesController.text.trim(),
-        receiptImagePath: receiptImagePath.value,
-        ocrRawText: ocrRawText.value,
-        createdAt: originalCreatedAt.value ?? DateTime.now().millisecondsSinceEpoch,
+        receiptImagePath: receiptImagePath,
+        ocrRawText: ocrRawText,
+        createdAt: originalCreatedAt ?? DateTime.now().millisecondsSinceEpoch,
       );
 
       await _databaseService.saveTransaction(model);
       await _financeController.loadTransactions();
 
-      Get.back();
-      Get.snackbar(
-        'Tersimpan',
-        editingId.value == null
+      return (
+        saved: true,
+        message: editingId == null
             ? 'Transaksi berhasil disimpan ke database lokal.'
             : 'Transaksi berhasil diperbarui.',
-        snackPosition: SnackPosition.BOTTOM,
       );
     } catch (e) {
-      Get.snackbar(
-        'Gagal Menyimpan',
-        '$e',
-        snackPosition: SnackPosition.BOTTOM,
-      );
+      return (saved: false, message: 'Gagal menyimpan transaksi: $e');
     } finally {
-      isSaving.value = false;
+      isSaving = false;
+      notifyListeners();
     }
   }
 
   @override
-  void onClose() {
+  void dispose() {
     titleController.dispose();
     amountController.dispose();
     notesController.dispose();
-    super.onClose();
+    super.dispose();
   }
 }

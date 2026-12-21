@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:get/get.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -23,7 +22,7 @@ class ParsedReceiptResult {
   final String rawText;
 }
 
-class OcrService extends GetxService {
+class OcrService {
   Future<ParsedReceiptResult> scanReceiptFile(File sourceFile) async {
     final savedFile = await _copyToAppDirectory(sourceFile);
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
@@ -193,23 +192,52 @@ class OcrService extends GetxService {
         .any(upper.contains)) {
       return 'Kesehatan';
     }
-    if (['GOJEK', 'GRAB', 'SPBU', 'PERTAMINA', 'SHELL', 'BENSIN', 'PARKIR', 'TOL', 'KAI', 'TRANS']
-        .any(upper.contains)) {
+    if ([
+      'GOJEK',
+      'GRAB',
+      'SPBU',
+      'PERTAMINA',
+      'SHELL',
+      'BENSIN',
+      'PARKIR',
+      'TOL',
+      'KAI',
+      'TRANS',
+    ].any(upper.contains)) {
       return 'Transportasi';
     }
     if (['PLN', 'LISTRIK', 'PDAM', 'WIFI', 'INTERNET', 'PULSA', 'PAKET DATA', 'KOS']
         .any(upper.contains)) {
       return 'Tagihan & Kos';
     }
-    if (['INDOMARET', 'ALFAMART', 'ALFAMIDI', 'SUPERINDO', 'HYPERMART', 'MINIMARKET', 'MART', 'TOKO']
-        .any(upper.contains)) {
+    if ([
+      'INDOMARET',
+      'ALFAMART',
+      'ALFAMIDI',
+      'SUPERINDO',
+      'HYPERMART',
+      'MINIMARKET',
+      'MART',
+      'TOKO',
+    ].any(upper.contains)) {
       return 'Belanja';
     }
     if (['BIOSKOP', 'XXI', 'CGV', 'GAME', 'TIKET', 'HIBURAN'].any(upper.contains)) {
       return 'Hiburan';
     }
-    if (['KOPI', 'CAFE', 'RESTO', 'WARUNG', 'MAKAN', 'BAKMI', 'NASI', 'AYAM', 'MINUM', 'MIE', 'ROTI']
-        .any(upper.contains)) {
+    if ([
+      'KOPI',
+      'CAFE',
+      'RESTO',
+      'WARUNG',
+      'MAKAN',
+      'BAKMI',
+      'NASI',
+      'AYAM',
+      'MINUM',
+      'MIE',
+      'ROTI',
+    ].any(upper.contains)) {
       return 'Makan & Minum';
     }
     return 'Lainnya';

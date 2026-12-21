@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -10,7 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../models/transaction_model.dart';
 
-class CsvExportService extends GetxService {
+class CsvExportService {
   static final DateFormat _csvDate = DateFormat('yyyy-MM-dd');
 
   String buildCsvContent(List<TransactionModel> transactions) {
@@ -45,9 +44,9 @@ class CsvExportService extends GetxService {
     required String monthLabel,
     required List<TransactionModel> transactions,
   }) async {
-    final file = await exportToTempFile(fileName, transactions);
     final box = context.findRenderObject() as RenderBox?;
     final origin = box != null ? (box.localToGlobal(Offset.zero) & box.size) : null;
+    final file = await exportToTempFile(fileName, transactions);
 
     await SharePlus.instance.share(
       ShareParams(

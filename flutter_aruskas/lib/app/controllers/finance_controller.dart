@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 
 import '../models/transaction_model.dart';
 import '../services/csv_export_service.dart';
@@ -7,7 +6,7 @@ import '../services/database_service.dart';
 import '../utils/format_utils.dart';
 import 'auth_controller.dart';
 
-class FinanceController extends GetxController {
+class FinanceController extends ChangeNotifier {
   FinanceController({
     required DatabaseService databaseService,
     required CsvExportService csvExportService,
@@ -20,72 +19,80 @@ class FinanceController extends GetxController {
   final CsvExportService _csvExportService;
   final AuthController _authController;
 
-  final RxInt currentTabIndex = 0.obs;
-  final RxBool isLoading = true.obs;
-  final RxnString errorMessage = RxnString();
+  int currentTabIndex = 0;
+  bool isLoading = true;
+  String? errorMessage;
 
-  final RxInt selectedYear = DateTime.now().year.obs;
-  final RxInt selectedMonth = DateTime.now().month.obs;
-  final RxString searchQuery = ''.obs;
-  final Rxn<TransactionType> typeFilter = Rxn<TransactionType>();
-  final RxnString categoryFilter = RxnString();
+  int selectedYear = DateTime.now().year;
+  int selectedMonth = DateTime.now().month;
+  String searchQuery = '';
+  TransactionType? typeFilter;
+  String? categoryFilter;
 
-  final RxList<TransactionModel> allTransactions = <TransactionModel>[].obs;
+  List<TransactionModel> allTransactions = <TransactionModel>[];
 
-  @override
-  void onInit() {
-    super.onInit();
-    loadTransactions();
+  Future<void> init() async {
+    await loadTransactions();
   }
 
   void setTab(int index) {
-    currentTabIndex.value = index;
+    if (currentTabIndex == index) return;
+    currentTabIndex = index;
+    notifyListeners();
   }
 
   Future<void> loadTransactions() async {
-    isLoading.value = true;
-    errorMessage.value = null;
+    isLoading = true;
+    errorMessage = null;
+    notifyListeners();
     try {
       final rows = await _databaseService.getTransactionsByUser(
         _authController.activeUserId,
       );
-      allTransactions.assignAll(rows);
+      allTransactions = rows;
     } catch (e) {
-      errorMessage.value = 'Gagal memuat data transaksi lokal: $e';
+      errorMessage = 'Gagal memuat data transaksi lokal: $e';
     } finally {
-      isLoading.value = false;
+      isLoading = false;
+      notifyListeners();
     }
   }
 
   void shiftMonth(int delta) {
-    final next = DateTime(selectedYear.value, selectedMonth.value + delta, 1);
-    selectedYear.value = next.year;
-    selectedMonth.value = next.month;
-    categoryFilter.value = null;
+    final next = DateTime(selectedYear, selectedMonth + delta, 1);
+    selectedYear = next.year;
+    selectedMonth = next.month;
+    categoryFilter = null;
+    notifyListeners();
   }
 
-  void updateSearchQuery(String query) => searchQuery.value = query;
+  void updateSearchQuery(String query) {
+    searchQuery = query;
+    notifyListeners();
+  }
 
   void updateTypeFilter(TransactionType? type) {
-    typeFilter.value = type;
-    categoryFilter.value = null;
+    typeFilter = type;
+    categoryFilter = null;
+    notifyListeners();
   }
 
   void updateCategoryFilter(String? category) {
-    categoryFilter.value = category;
+    categoryFilter = category;
+    notifyListeners();
   }
 
   List<TransactionModel> get monthlyTransactions {
     return allTransactions.where((item) {
       final dt = DateTime.fromMillisecondsSinceEpoch(item.transactionDate);
-      return dt.year == selectedYear.value && dt.month == selectedMonth.value;
+      return dt.year == selectedYear && dt.month == selectedMonth;
     }).toList();
   }
 
   List<TransactionModel> get filteredHistory {
-    final q = searchQuery.value.trim().toLowerCase();
-    final type = typeFilter.value;
-    final category = categoryFilter.value;
+    final q = searchQuery.trim().toLowerCase();
+    final type = typeFilter;
+    final category = categoryFilter;
 
     return monthlyTransactions.where((item) {
       final matchType = type == null || item.type == type;
@@ -132,7 +139,7 @@ class FinanceController extends GetxController {
   }
 
   List<DailyCashflowPoint> get dailyCashflow {
-    final daysInMonth = DateTime(selectedYear.value, selectedMonth.value + 1, 0).day;
+    final daysInMonth = DateTime(selectedYear, selectedMonth + 1, 0).day;
     final byDay = <int, List<TransactionModel>>{};
     for (final tx in monthlyTransactions) {
       final day = DateTime.fromMillisecondsSinceEpoch(tx.transactionDate).day;
@@ -152,39 +159,31 @@ class FinanceController extends GetxController {
     });
   }
 
-  Future<void> deleteTransaction(TransactionModel item) async {
+  Future<({bool success, String message})> deleteTransaction(
+    TransactionModel item,
+  ) async {
     try {
       await _databaseService.deleteTransaction(item);
       await loadTransactions();
-      Get.snackbar(
-        'Dihapus',
-        'Transaksi dihapus dari penyimpanan lokal.',
-        snackPosition: SnackPosition.BOTTOM,
+      return (
+        success: true,
+        message: 'Transaksi dihapus dari penyimpanan lokal.',
       );
     } catch (e) {
-      Get.snackbar(
-        'Gagal Menghapus',
-        '$e',
-        snackPosition: SnackPosition.BOTTOM,
+      return (
+        success: false,
+        message: 'Gagal menghapus transaksi: $e',
       );
     }
   }
 
-  Future<void> exportAndShareCsv(BuildContext context) async {
+  Future<String?> exportAndShareCsv(BuildContext context) async {
     final items = monthlyTransactions;
     if (items.isEmpty) {
-      Get.snackbar(
-        'Data Kosong',
-        'Tidak ada transaksi pada bulan ini untuk diekspor.',
-        snackPosition: SnackPosition.BOTTOM,
-      );
-      return;
+      return 'Tidak ada transaksi pada bulan ini untuk diekspor.';
     }
 
-    final monthLabel = FormatUtils.formatMonthYear(
-      selectedYear.value,
-      selectedMonth.value,
-    );
+    final monthLabel = FormatUtils.formatMonthYear(selectedYear, selectedMonth);
     final fileName = 'ArusKas_${monthLabel.replaceAll(' ', '_')}.csv';
 
     try {
@@ -194,12 +193,9 @@ class FinanceController extends GetxController {
         monthLabel: monthLabel,
         transactions: items,
       );
+      return null;
     } catch (e) {
-      Get.snackbar(
-        'Gagal Ekspor CSV',
-        '$e',
-        snackPosition: SnackPosition.BOTTOM,
-      );
+      return 'Gagal ekspor CSV: $e';
     }
   }
 }
