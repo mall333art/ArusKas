@@ -1,4 +1,4 @@
-package com.aruskas.app
+package com.aistudio.aruskas.mxpkwq
 
 import io.flutter.embedding.android.FlutterActivity
 

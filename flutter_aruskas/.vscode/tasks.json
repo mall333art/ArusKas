@@ -1,0 +1,44 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Setup Debian 13 + Gradle Wrapper + Pub Get",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        "scripts/setup_debian_vscode.sh"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Cek SHA-1 Debug Keystore (Google Auth)",
+      "type": "shell",
+      "command": "keytool",
+      "args": [
+        "-list",
+        "-v",
+        "-keystore",
+        "${env:HOME}/.android/debug.keystore",
+        "-alias",
+        "androiddebugkey",
+        "-storepass",
+        "android",
+        "-keypass",
+        "android"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Flutter Analyze & Test",
+      "type": "shell",
+      "command": "flutter analyze && flutter test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Build APK Release",
+      "type": "shell",
+      "command": "flutter build apk --release",
+      "problemMatcher": []
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import 'package:aruskas_flutter/app/models/transaction_model.dart';
 import 'package:aruskas_flutter/app/services/csv_export_service.dart';
 import 'package:aruskas_flutter/app/services/ocr_service.dart';
+import 'package:aruskas_flutter/firebase_options.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -84,6 +85,44 @@ void main() {
           '2025-05-18,Pengeluaran,"Warung ""Sederhana"", Jakarta",Makan & Minum,35000,Makan siang bersama tim,Ya',
         ),
       );
+    });
+  });
+
+  group('TransactionModel & Firebase Config', () {
+    test('round-trips SQLite map and builds Firestore payload cleanly', () {
+      final now = DateTime(2026, 5, 20, 10, 30).millisecondsSinceEpoch;
+      final model = TransactionModel(
+        id: 7,
+        remoteId: 'doc_abc123',
+        userId: 'uid_user_1',
+        type: TransactionType.income,
+        title: 'Gaji Bulanan',
+        amount: 5500000,
+        category: 'Gaji',
+        transactionDate: now,
+        notes: 'Transfer bank',
+        createdAt: now,
+        updatedAt: now,
+        syncStatus: SyncStatus.synced,
+      );
+
+      final restored = TransactionModel.fromMap(model.toMap());
+      expect(restored.id, 7);
+      expect(restored.remoteId, 'doc_abc123');
+      expect(restored.userId, 'uid_user_1');
+      expect(restored.type, TransactionType.income);
+      expect(restored.syncStatus, SyncStatus.synced);
+
+      final firestoreMap = model.toFirestore();
+      expect(firestoreMap['title'], 'Gaji Bulanan');
+      expect(firestoreMap['amount'], 5500000);
+      expect(firestoreMap['hasReceipt'], false);
+    });
+
+    test('provides pre-wired Google Web Client ID and Firestore Database ID', () {
+      expect(DefaultFirebaseOptions.googleWebClientId, isNotEmpty);
+      expect(DefaultFirebaseOptions.firestoreDatabaseId, isNotEmpty);
+      expect(DefaultFirebaseOptions.android.projectId, 'ai-studio-applet-webapp-1d902');
     });
   });
 }

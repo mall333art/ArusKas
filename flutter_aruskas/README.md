@@ -1,33 +1,39 @@
-# ArusKas (Flutter — Tanpa GetX, Siap Visual Studio Code)
+# ArusKas — Flutter + GetX (Siap VS Code di Linux Debian 13)
 
-Aplikasi mobile pencatat pemasukan dan pengeluaran pribadi (**mahasiswa & pekerja**) berbasis Flutter dengan arsitektur standar bawaan Flutter (**`ChangeNotifier`**, **`ValueNotifier`**, **`StatefulWidget`**, dan **`Navigator`**) tanpa dependensi state management pihak ketiga.
+Aplikasi mobile **Flutter & Dart** dengan arsitektur **GetX** (`controller`, `binding`, `route`) yang siap dikerjakan di **Visual Studio Code (Linux Debian 13)** untuk target **Android**, **Chrome (Web)**, maupun **Linux Desktop**.
 
-## Fitur Utama
+## Fitur Utama & Pemenuhan Rubrik Tugas Akhir
 
-- **Akses Langsung Tanpa Login (Offline-First)**: Langsung masuk ke **Beranda** tanpa hambatan login. Seluruh transaksi dan bukti nota disimpan di SQLite lokal (`local_guest`).
-- **Login Google Firebase Opsional**: Tautkan akun Google di tab **Akun** saat online—catatan lokal yang sudah dibuat otomatis digabungkan ke akun Google Anda. Saat keluar akun, aplikasi otomatis kembali ke mode lokal di Beranda.
-- **Scan Nota OCR Offline**: Potret nota lewat kamera atau pilih dari galeri, ekstrak nama toko/merchant, total nominal, tanggal, dan rekomendasi kategori langsung di perangkat menggunakan `google_mlkit_text_recognition`.
-- **Catat Manual & CRUD Lengkap**: Tambah, lihat detail, perbarui, dan hapus transaksi pemasukan maupun pengeluaran dengan validasi form serta penyimpanan foto nota.
-- **Riwayat & Filter**: Cari berdasarkan judul/kategori/catatan, filter per bulan, tipe transaksi, dan kategori.
-- **Grafik Laporan & Ekspor CSV**: Grafik arus kas harian dan distribusi kategori (`fl_chart`), serta ekspor/bagikan laporan `.csv`.
+- **GetX Penuh**: `GetMaterialApp`, `Routes`/`AppPages`, `Bindings` (`InitialBinding`, `ShellBinding`, `TransactionFormBinding`), `GetxController`, `GetxService`, dan `Obx`.
+- **Firebase Auth + Google Sign-In + Mode Tamu**:
+  - Sudah terhubung ke project Firebase `ai-studio-applet-webapp-1d902` (`google-services.json`, `firebase_options.dart`, dan `serverClientId` Web OAuth terpasang).
+  - Mendukung Email/Password, Google Sign-In (Android & Chrome popup), serta Mode Tamu offline.
+- **CRUD Cloud Firestore + Cache SQLite Lintas Platform**:
+  - Android menggunakan `sqflite`, Linux Desktop menggunakan `sqflite_common_ffi`, dan Chrome Web menggunakan `sqflite_common_ffi_web` (IndexedDB).
+  - Sinkronisasi dua arah dengan database Firestore `ai-studio-android-aruskas-01242624-ba06-4eb1-9fa4-08c9747f6845`.
+- **Fitur Perangkat**: Kamera + ML Kit OCR offline (Android), serta Notifikasi Pengingat Harian (Android & uji notifikasi Linux Desktop).
 
-## Cara Menjalankan di Visual Studio Code
+## Cara Menjalankan di VS Code (Linux Debian 13)
 
-1. Pastikan **Flutter SDK** (`>= 3.22`) dan ekstensi **Flutter** & **Dart** sudah terpasang di **Visual Studio Code**.
-2. Buka folder `flutter_aruskas` di Visual Studio Code (`File -> Open Folder... -> flutter_aruskas`).
-3. Buka Terminal di VS Code (`Ctrl + \``), lalu lengkapi file platform Android (gradle wrapper) dan unduh dependensi:
+1. Buka folder `flutter_aruskas` di **Visual Studio Code** (`File -> Open Folder... -> flutter_aruskas`).
+2. Pastikan dependensi Linux Desktop Debian 13 (jika ingin menguji target `-d linux`) sudah terpasang:
    ```bash
-   flutter create --platforms=android .
-   flutter pub get
+   sudo apt update && sudo apt install -y clang cmake ninja-build pkg-config libgtk-3-dev
    ```
-   > Perintah `flutter create --platforms=android .` tidak akan menimpa kode di `lib/`, `test/`, atau `pubspec.yaml`, dan memastikan Gradle wrapper lokal lengkap.
-4. *(Opsional untuk Login Google Firebase)* Konfigurasikan Firebase dengan FlutterFire CLI atau salin `google-services.json` ke `android/app/`:
+3. Jalankan skrip setup sekali dari terminal VS Code (`Ctrl + \``) atau jalankan task **`Setup Debian 13 + Gradle Wrapper + Pub Get`** (`Ctrl+Shift+P` -> `Tasks: Run Task`):
    ```bash
-   flutterfire configure
+   chmod +x scripts/setup_debian_vscode.sh
+   ./scripts/setup_debian_vscode.sh
    ```
-   > Jika Firebase belum dikonfigurasi, aplikasi tetap berjalan penuh dalam **Mode Lokal (Tanpa Login)**.
-5. Pilih perangkat Android fisik atau Android Emulator pada bilah status kanan bawah VS Code, lalu tekan **`F5`** (atau gunakan konfigurasi **ArusKas (Debug)** di tab Run & Debug).
-6. Untuk menjalankan unit test di VS Code:
+4. **Agar Google Sign-In di Android dari laptop Debian 13 langsung lancar tanpa `ApiException: 10`**:
+   - Skrip di atas akan mencetak **SHA-1** `~/.android/debug.keystore` laptop Anda.
+   - Buka Firebase Console -> Project Settings -> App Android `com.aistudio.aruskas.mxpkwq` -> **Add fingerprint**, tempel SHA-1 laptop Anda, lalu perbarui `android/app/google-services.json` bila perlu.
+5. Pilih konfigurasi Run & Debug di tab sebelah kiri VS Code lalu tekan **`F5`**:
+   - **ArusKas (Android Debug)**: Semua fitur penuh (Auth, Firestore, Kamera ML Kit OCR, Notifikasi).
+   - **ArusKas (Chrome Web - Port 8080)**: Uji UI, SQLite Web, Email/Google Popup Auth & Firestore.
+   - **ArusKas (Linux Desktop)**: Uji cepat UI, grafik, CSV, dan SQLite FFI dalam Mode Tamu.
+6. Untuk test & rilis APK:
    ```bash
-   flutter test
+   flutter analyze && flutter test
+   flutter build apk --release
    ```

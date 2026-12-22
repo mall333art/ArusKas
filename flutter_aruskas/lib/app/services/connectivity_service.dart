@@ -1,14 +1,20 @@
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
 
-class ConnectivityService {
+class ConnectivityService extends GetxService {
   final Connectivity _connectivity = Connectivity();
-  final ValueNotifier<bool> isOnline = ValueNotifier<bool>(false);
+  final RxBool isOnline = false.obs;
   StreamSubscription<List<ConnectivityResult>>? _subscription;
 
-  Future<void> init() async {
+  @override
+  void onInit() {
+    super.onInit();
+    _initConnectivity();
+  }
+
+  Future<void> _initConnectivity() async {
     final current = await _connectivity.checkConnectivity();
     isOnline.value = _hasNetwork(current);
     _subscription = _connectivity.onConnectivityChanged.listen((results) {
@@ -20,8 +26,9 @@ class ConnectivityService {
     return results.any((r) => r != ConnectivityResult.none);
   }
 
-  void dispose() {
+  @override
+  void onClose() {
     _subscription?.cancel();
-    isOnline.dispose();
+    super.onClose();
   }
 }

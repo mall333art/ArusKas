@@ -105,11 +105,15 @@ class TransactionRowCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIncome = transaction.type == TransactionType.income;
-    final amountColor = isIncome ? AppTheme.emeraldPrimary : AppTheme.expenseCoral;
-    final badgeBg = isIncome ? AppTheme.emeraldContainer : AppTheme.expenseContainer;
+    final amountColor =
+        isIncome ? AppTheme.emeraldPrimary : AppTheme.expenseCoral;
+    final badgeBg =
+        isIncome ? AppTheme.emeraldContainer : AppTheme.expenseContainer;
     final badgeFg =
         isIncome ? AppTheme.onEmeraldContainer : AppTheme.onExpenseContainer;
     final prefix = isIncome ? '+ ' : '- ';
+    final showSyncIcon = transaction.userId != 'local_guest';
+    final isSynced = transaction.syncStatus == SyncStatus.synced;
 
     return Card(
       child: InkWell(
@@ -156,6 +160,18 @@ class TransactionRowCard extends StatelessWidget {
                             Icons.receipt_long_rounded,
                             size: 16,
                             color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ],
+                        if (showSyncIcon) ...[
+                          const SizedBox(width: 4),
+                          Icon(
+                            isSynced
+                                ? Icons.cloud_done_outlined
+                                : Icons.cloud_upload_outlined,
+                            size: 14,
+                            color: isSynced
+                                ? AppTheme.emeraldPrimary
+                                : AppTheme.amberWarning,
                           ),
                         ],
                       ],

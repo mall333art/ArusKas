@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 enum TransactionType {
@@ -11,6 +12,22 @@ enum TransactionType {
     return TransactionType.values.firstWhere(
       (e) => e.name == raw,
       orElse: () => TransactionType.expense,
+    );
+  }
+}
+
+enum SyncStatus {
+  synced('Tersinkron'),
+  pendingUpsert('Menunggu Sinkron'),
+  pendingDelete('Menunggu Hapus');
+
+  const SyncStatus(this.label);
+  final String label;
+
+  static SyncStatus fromString(String raw) {
+    return SyncStatus.values.firstWhere(
+      (e) => e.name == raw,
+      orElse: () => SyncStatus.pendingUpsert,
     );
   }
 }
@@ -70,6 +87,7 @@ class ArusKasCategories {
 class TransactionModel {
   const TransactionModel({
     this.id,
+    this.remoteId,
     required this.userId,
     required this.type,
     required this.title,
@@ -80,9 +98,12 @@ class TransactionModel {
     this.receiptImagePath,
     this.ocrRawText,
     required this.createdAt,
-  });
+    int? updatedAt,
+    this.syncStatus = SyncStatus.pendingUpsert,
+  }) : updatedAt = updatedAt ?? createdAt;
 
   final int? id;
+  final String? remoteId;
   final String userId;
   final TransactionType type;
   final String title;
@@ -93,9 +114,12 @@ class TransactionModel {
   final String? receiptImagePath;
   final String? ocrRawText;
   final int createdAt;
+  final int updatedAt;
+  final SyncStatus syncStatus;
 
   Map<String, dynamic> toMap() => {
         if (id != null) 'id': id,
+        'remote_id': remoteId,
         'user_id': userId,
         'type': type.name,
         'title': title,
@@ -106,28 +130,74 @@ class TransactionModel {
         'receipt_image_path': receiptImagePath,
         'ocr_raw_text': ocrRawText,
         'created_at': createdAt,
+        'updated_at': updatedAt,
+        'sync_status': syncStatus.name,
       };
 
   factory TransactionModel.fromMap(Map<String, dynamic> map) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final created = (map['created_at'] as num?)?.toInt() ?? now;
     return TransactionModel(
       id: map['id'] as int?,
+      remoteId: map['remote_id'] as String?,
       userId: map['user_id'] as String? ?? 'local_guest',
       type: TransactionType.fromString(map['type'] as String? ?? 'expense'),
       title: map['title'] as String? ?? '',
       amount: (map['amount'] as num?)?.toInt() ?? 0,
       category: map['category'] as String? ?? 'Lainnya',
-      transactionDate: (map['transaction_date'] as num?)?.toInt() ??
-          DateTime.now().millisecondsSinceEpoch,
+      transactionDate: (map['transaction_date'] as num?)?.toInt() ?? now,
       notes: map['notes'] as String? ?? '',
       receiptImagePath: map['receipt_image_path'] as String?,
       ocrRawText: map['ocr_raw_text'] as String?,
-      createdAt: (map['created_at'] as num?)?.toInt() ??
-          DateTime.now().millisecondsSinceEpoch,
+      createdAt: created,
+      updatedAt: (map['updated_at'] as num?)?.toInt() ?? created,
+      syncStatus: SyncStatus.fromString(
+        map['sync_status'] as String? ?? SyncStatus.pendingUpsert.name,
+      ),
+    );
+  }
+
+  Map<String, dynamic> toFirestore() => {
+        'userId': userId,
+        'type': type.name,
+        'title': title,
+        'amount': amount,
+        'category': category,
+        'transactionDate': transactionDate,
+        'notes': notes,
+        'ocrRawText': ocrRawText,
+        'hasReceipt': (receiptImagePath ?? '').isNotEmpty,
+        'createdAt': createdAt,
+        'updatedAt': updatedAt,
+      };
+
+  factory TransactionModel.fromFirestore(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+    String uid,
+  ) {
+    final data = doc.data() ?? const <String, dynamic>{};
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final created = (data['createdAt'] as num?)?.toInt() ?? now;
+    return TransactionModel(
+      remoteId: doc.id,
+      userId: data['userId'] as String? ?? uid,
+      type: TransactionType.fromString(data['type'] as String? ?? 'expense'),
+      title: data['title'] as String? ?? '',
+      amount: (data['amount'] as num?)?.toInt() ?? 0,
+      category: data['category'] as String? ?? 'Lainnya',
+      transactionDate: (data['transactionDate'] as num?)?.toInt() ?? now,
+      notes: data['notes'] as String? ?? '',
+      ocrRawText: data['ocrRawText'] as String?,
+      createdAt: created,
+      updatedAt: (data['updatedAt'] as num?)?.toInt() ?? created,
+      syncStatus: SyncStatus.synced,
     );
   }
 
   TransactionModel copyWith({
     int? id,
+    String? remoteId,
+    bool clearRemoteId = false,
     String? userId,
     TransactionType? type,
     String? title,
@@ -136,11 +206,16 @@ class TransactionModel {
     int? transactionDate,
     String? notes,
     String? receiptImagePath,
+    bool clearReceiptImagePath = false,
     String? ocrRawText,
+    bool clearOcrRawText = false,
     int? createdAt,
+    int? updatedAt,
+    SyncStatus? syncStatus,
   }) {
     return TransactionModel(
       id: id ?? this.id,
+      remoteId: clearRemoteId ? null : (remoteId ?? this.remoteId),
       userId: userId ?? this.userId,
       type: type ?? this.type,
       title: title ?? this.title,
@@ -148,9 +223,13 @@ class TransactionModel {
       category: category ?? this.category,
       transactionDate: transactionDate ?? this.transactionDate,
       notes: notes ?? this.notes,
-      receiptImagePath: receiptImagePath ?? this.receiptImagePath,
-      ocrRawText: ocrRawText ?? this.ocrRawText,
+      receiptImagePath: clearReceiptImagePath
+          ? null
+          : (receiptImagePath ?? this.receiptImagePath),
+      ocrRawText: clearOcrRawText ? null : (ocrRawText ?? this.ocrRawText),
       createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      syncStatus: syncStatus ?? this.syncStatus,
     );
   }
 }

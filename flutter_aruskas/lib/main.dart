@@ -1,102 +1,58 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import 'app/controllers/auth_controller.dart';
-import 'app/controllers/finance_controller.dart';
-import 'app/services/auth_service.dart';
-import 'app/services/connectivity_service.dart';
-import 'app/services/csv_export_service.dart';
-import 'app/services/database_service.dart';
-import 'app/services/ocr_service.dart';
+import 'app/bindings/initial_binding.dart';
+import 'app/routes/app_pages.dart';
+import 'app/routes/app_routes.dart';
 import 'app/theme/app_theme.dart';
-import 'app/views/shell_view.dart';
+import 'app/utils/platform_db_init.dart';
+import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('id_ID', null);
+  await initPlatformDatabaseFactory();
 
-  // Initialize Firebase safely if configured via FlutterFire / google-services.json;
-  // offline no-login mode remains fully functional even before Firebase setup.
-  try {
-    await Firebase.initializeApp();
-  } catch (_) {
-    // Firebase optional until configured locally
+  var hasFirebaseUser = false;
+  if (DefaultFirebaseOptions.isSupportedPlatform) {
+    try {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      hasFirebaseUser = FirebaseAuth.instance.currentUser != null;
+    } catch (_) {
+      // Tetap bisa berjalan dalam mode lokal apabila konfigurasi belum lengkap
+    }
   }
 
-  runApp(const ArusKasApp());
+  final prefs = await SharedPreferences.getInstance();
+  final hasGuestSession = prefs.getBool('aruskas_guest_mode') ?? false;
+  final initialRoute =
+      (hasFirebaseUser || hasGuestSession) ? Routes.shell : Routes.login;
+
+  runApp(ArusKasApp(initialRoute: initialRoute));
 }
 
-class ArusKasApp extends StatefulWidget {
-  const ArusKasApp({super.key});
+class ArusKasApp extends StatelessWidget {
+  const ArusKasApp({super.key, required this.initialRoute});
 
-  @override
-  State<ArusKasApp> createState() => _ArusKasAppState();
-}
-
-class _ArusKasAppState extends State<ArusKasApp> {
-  late final DatabaseService _databaseService;
-  late final OcrService _ocrService;
-  late final AuthService _authService;
-  late final CsvExportService _csvExportService;
-  late final ConnectivityService _connectivityService;
-  late final AuthController _authController;
-  late final FinanceController _financeController;
-
-  @override
-  void initState() {
-    super.initState();
-    _databaseService = DatabaseService();
-    _ocrService = OcrService();
-    _authService = AuthService();
-    _csvExportService = CsvExportService();
-    _connectivityService = ConnectivityService();
-    _authController = AuthController(
-      authService: _authService,
-      databaseService: _databaseService,
-      connectivityService: _connectivityService,
-    );
-    _financeController = FinanceController(
-      databaseService: _databaseService,
-      csvExportService: _csvExportService,
-      authController: _authController,
-    );
-
-    _authController.attachSessionListener(({bool resetToHome = false}) async {
-      if (resetToHome) {
-        _financeController.setTab(0);
-      }
-      await _financeController.loadTransactions();
-    });
-
-    _connectivityService.init();
-    _authController.init();
-    _financeController.init();
-  }
-
-  @override
-  void dispose() {
-    _financeController.dispose();
-    _authController.dispose();
-    _connectivityService.dispose();
-    super.dispose();
-  }
+  final String initialRoute;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return GetMaterialApp(
       title: 'ArusKas',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: ThemeMode.system,
-      home: ShellView(
-        financeController: _financeController,
-        authController: _authController,
-        connectivityService: _connectivityService,
-        databaseService: _databaseService,
-        ocrService: _ocrService,
-      ),
+      initialBinding: InitialBinding(),
+      initialRoute: initialRoute,
+      getPages: AppPages.pages,
     );
   }
 }

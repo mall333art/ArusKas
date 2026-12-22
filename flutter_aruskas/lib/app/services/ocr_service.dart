@@ -1,8 +1,8 @@
-import 'dart:io';
-
+import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+
+import '../utils/platform_file_helper.dart';
 
 class ParsedReceiptResult {
   const ParsedReceiptResult({
@@ -12,6 +12,7 @@ class ParsedReceiptResult {
     required this.suggestedCategory,
     required this.savedImagePath,
     required this.rawText,
+    this.isOcrSupportedPlatform = true,
   });
 
   final String merchantName;
@@ -20,31 +21,39 @@ class ParsedReceiptResult {
   final String suggestedCategory;
   final String savedImagePath;
   final String rawText;
+  final bool isOcrSupportedPlatform;
 }
 
-class OcrService {
-  Future<ParsedReceiptResult> scanReceiptFile(File sourceFile) async {
-    final savedFile = await _copyToAppDirectory(sourceFile);
+class OcrService extends GetxService {
+  bool get isOcrSupported =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  Future<ParsedReceiptResult> scanReceiptFile(String sourcePath) async {
+    final savedPath = await copyReceiptToAppDir(sourcePath);
+
+    if (!isOcrSupported) {
+      return ParsedReceiptResult(
+        merchantName: '',
+        totalAmount: null,
+        detectedDateMillis: null,
+        suggestedCategory: 'Lainnya',
+        savedImagePath: savedPath,
+        rawText: '',
+        isOcrSupportedPlatform: false,
+      );
+    }
+
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     try {
-      final inputImage = InputImage.fromFilePath(savedFile.path);
+      final inputImage = InputImage.fromFilePath(savedPath);
       final recognized = await recognizer.processImage(inputImage);
       final rawText = recognized.text.trim();
-      return parseReceiptText(rawText, savedFile.path);
+      return parseReceiptText(rawText, savedPath);
     } finally {
       await recognizer.close();
     }
-  }
-
-  Future<File> _copyToAppDirectory(File source) async {
-    final appDir = await getApplicationDocumentsDirectory();
-    final receiptsDir = Directory(p.join(appDir.path, 'receipts'));
-    if (!await receiptsDir.exists()) {
-      await receiptsDir.create(recursive: true);
-    }
-    final fileName = 'nota_${DateTime.now().millisecondsSinceEpoch}.jpg';
-    final destPath = p.join(receiptsDir.path, fileName);
-    return source.copy(destPath);
   }
 
   ParsedReceiptResult parseReceiptText(String rawText, String savedImagePath) {

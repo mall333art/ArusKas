@@ -1,13 +1,16 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
+import '../routes/app_routes.dart';
 import '../services/auth_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/database_service.dart';
+import 'finance_controller.dart';
 
-class AuthController extends ChangeNotifier {
+class AuthController extends GetxController {
   AuthController({
     required AuthService authService,
     required DatabaseService databaseService,
@@ -20,97 +23,242 @@ class AuthController extends ChangeNotifier {
   final DatabaseService _databaseService;
   final ConnectivityService _connectivityService;
 
-  User? _currentUser;
-  bool _isSigningIn = false;
-  String? _authError;
-  String? _statusMessage;
-  StreamSubscription<User?>? _authSub;
-  Future<void> Function({bool resetToHome})? _onSessionChanged;
+  final TextEditingController nameController = TextEditingController();
+  final TextEditingController emailController = TextEditingController();
+  final TextEditingController passwordController = TextEditingController();
+  final TextEditingController confirmPasswordController = TextEditingController();
 
-  User? get currentUser => _currentUser;
-  bool get isSigningIn => _isSigningIn;
-  String? get authError => _authError;
-  String? get statusMessage => _statusMessage;
-  bool get isOnline => _connectivityService.isOnline.value;
+  final Rxn<User> currentUser = Rxn<User>();
+  final RxBool isLoading = false.obs;
+  final RxBool obscurePassword = true.obs;
+  final RxnString authError = RxnString();
+  final RxnString nameError = RxnString();
+  final RxnString emailError = RxnString();
+  final RxnString passwordError = RxnString();
+  final RxnString confirmPasswordError = RxnString();
+
+  StreamSubscription<User?>? _authSub;
 
   String get activeUserId =>
-      _currentUser?.uid ?? DatabaseService.localGuestUserId;
+      currentUser.value?.uid ?? DatabaseService.localGuestUserId;
+
+  bool get isGuest => currentUser.value == null;
 
   String get displayName {
-    final user = _currentUser;
-    if (user == null) return 'Pengguna';
+    final user = currentUser.value;
+    if (user == null) return 'Tamu (Lokal)';
     if ((user.displayName ?? '').trim().isNotEmpty) return user.displayName!;
     if ((user.email ?? '').trim().isNotEmpty) return user.email!;
     return 'Pengguna';
   }
 
-  void attachSessionListener(
-    Future<void> Function({bool resetToHome}) callback,
-  ) {
-    _onSessionChanged = callback;
-  }
+  bool get isOnline => _connectivityService.isOnline.value;
 
-  void init() {
-    _currentUser = _authService.currentUser;
+  @override
+  void onInit() {
+    super.onInit();
+    currentUser.value = _authService.currentUser;
     _authSub = _authService.authStateChanges().listen((user) async {
-      final previousUid = _currentUser?.uid;
-      _currentUser = user;
-      notifyListeners();
+      final previousUid = currentUser.value?.uid;
+      currentUser.value = user;
 
       if (user != null && user.uid != previousUid) {
-        final migrated = await _databaseService.migrateGuestTransactionsToUser(
-          user.uid,
-        );
-        if (migrated > 0) {
-          _statusMessage = '$migrated catatan lokal digabungkan ke akun Google Anda.';
-          notifyListeners();
-        }
-        await _onSessionChanged?.call(resetToHome: false);
+        await _handleAuthenticatedUser(user);
       } else if (user == null && previousUid != null) {
-        await _onSessionChanged?.call(resetToHome: true);
+        if (Get.isRegistered<FinanceController>()) {
+          await Get.find<FinanceController>().loadTransactions();
+        }
       }
     });
   }
 
-  void clearStatusMessage() {
-    if (_statusMessage != null) {
-      _statusMessage = null;
-      notifyListeners();
+  void togglePasswordVisibility() {
+    obscurePassword.value = !obscurePassword.value;
+  }
+
+  void clearFormErrors() {
+    authError.value = null;
+    nameError.value = null;
+    emailError.value = null;
+    passwordError.value = null;
+    confirmPasswordError.value = null;
+  }
+
+  Future<void> _handleAuthenticatedUser(User user) async {
+    await _authService.setGuestMode(false);
+    final migrated = await _databaseService.migrateGuestTransactionsToUser(
+      user.uid,
+    );
+    if (Get.isRegistered<FinanceController>()) {
+      final finance = Get.find<FinanceController>();
+      await finance.loadTransactions();
+      await finance.syncWithFirestore(showFeedback: false);
+    }
+    if (migrated > 0) {
+      Get.snackbar(
+        'Catatan Digabungkan',
+        '$migrated catatan lokal digabungkan ke akun Anda.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    }
+  }
+
+  bool _validateLoginFields() {
+    clearFormErrors();
+    var valid = true;
+    final email = emailController.text.trim();
+    final password = passwordController.text;
+
+    if (email.isEmpty || !GetUtils.isEmail(email)) {
+      emailError.value = 'Masukkan alamat email yang valid.';
+      valid = false;
+    }
+    if (password.length < 6) {
+      passwordError.value = 'Kata sandi minimal 6 karakter.';
+      valid = false;
+    }
+    return valid;
+  }
+
+  bool _validateRegisterFields() {
+    clearFormErrors();
+    var valid = true;
+    final name = nameController.text.trim();
+    final email = emailController.text.trim();
+    final password = passwordController.text;
+    final confirm = confirmPasswordController.text;
+
+    if (name.length < 2) {
+      nameError.value = 'Nama lengkap minimal 2 karakter.';
+      valid = false;
+    }
+    if (email.isEmpty || !GetUtils.isEmail(email)) {
+      emailError.value = 'Masukkan alamat email yang valid.';
+      valid = false;
+    }
+    if (password.length < 6) {
+      passwordError.value = 'Kata sandi minimal 6 karakter.';
+      valid = false;
+    }
+    if (confirm != password) {
+      confirmPasswordError.value = 'Konfirmasi kata sandi tidak cocok.';
+      valid = false;
+    }
+    return valid;
+  }
+
+  Future<void> signInWithEmail() async {
+    if (!_validateLoginFields()) return;
+    if (!isOnline) {
+      authError.value =
+          'Perangkat sedang offline. Sambungkan internet untuk masuk atau pilih Mode Tamu.';
+      return;
+    }
+
+    isLoading.value = true;
+    authError.value = null;
+    try {
+      final credential = await _authService.signInWithEmail(
+        email: emailController.text,
+        password: passwordController.text,
+      );
+      if (credential.user != null) {
+        await _handleAuthenticatedUser(credential.user!);
+      }
+      passwordController.clear();
+      Get.offAllNamed(Routes.shell);
+    } catch (e) {
+      authError.value = e.toString().replaceFirst('Bad state: ', '');
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  Future<void> registerWithEmail() async {
+    if (!_validateRegisterFields()) return;
+    if (!isOnline) {
+      authError.value =
+          'Perangkat sedang offline. Sambungkan internet untuk mendaftar akun.';
+      return;
+    }
+
+    isLoading.value = true;
+    authError.value = null;
+    try {
+      final credential = await _authService.registerWithEmail(
+        name: nameController.text,
+        email: emailController.text,
+        password: passwordController.text,
+      );
+      if (credential.user != null) {
+        await _handleAuthenticatedUser(credential.user!);
+      }
+      passwordController.clear();
+      confirmPasswordController.clear();
+      Get.offAllNamed(Routes.shell);
+      Get.snackbar(
+        'Akun Terdaftar',
+        'Selamat datang di ArusKas! Data Anda siap disinkronkan.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    } catch (e) {
+      authError.value = e.toString().replaceFirst('Bad state: ', '');
+    } finally {
+      isLoading.value = false;
     }
   }
 
   Future<void> signInWithGoogle() async {
-    _authError = null;
-    if (!_connectivityService.isOnline.value) {
-      _authError =
-          'Perangkat sedang offline. Sambungkan internet untuk login dengan Google.';
-      notifyListeners();
+    authError.value = null;
+    if (!isOnline) {
+      authError.value =
+          'Perangkat sedang offline. Sambungkan internet untuk masuk dengan Google.';
       return;
     }
 
-    _isSigningIn = true;
-    notifyListeners();
+    isLoading.value = true;
     try {
-      await _authService.signInWithGoogle();
+      final credential = await _authService.signInWithGoogle();
+      final user = credential?.user;
+      if (user != null) {
+        await _handleAuthenticatedUser(user);
+        if (Get.currentRoute == Routes.login ||
+            Get.currentRoute == Routes.register) {
+          Get.offAllNamed(Routes.shell);
+        }
+      }
     } catch (e) {
-      _authError = e.toString().replaceFirst('Exception: ', '');
+      authError.value = e.toString().replaceFirst('Bad state: ', '');
     } finally {
-      _isSigningIn = false;
-      notifyListeners();
+      isLoading.value = false;
     }
+  }
+
+  Future<void> continueAsGuest() async {
+    clearFormErrors();
+    await _authService.setGuestMode(true);
+    Get.offAllNamed(Routes.shell);
   }
 
   Future<void> signOut() async {
     await _authService.signOut();
-    _currentUser = null;
-    _authError = null;
-    notifyListeners();
-    await _onSessionChanged?.call(resetToHome: true);
+    currentUser.value = null;
+    clearFormErrors();
+    if (Get.isRegistered<FinanceController>()) {
+      final finance = Get.find<FinanceController>();
+      finance.setTab(0);
+      await finance.loadTransactions();
+    }
+    Get.offAllNamed(Routes.login);
   }
 
   @override
-  void dispose() {
+  void onClose() {
     _authSub?.cancel();
-    super.dispose();
+    nameController.dispose();
+    emailController.dispose();
+    passwordController.dispose();
+    confirmPasswordController.dispose();
+    super.onClose();
   }
 }

@@ -1,5 +1,5 @@
 name: aruskas_flutter
-description: Aplikasi pencatat pemasukan dan pengeluaran offline-first dengan pemindai nota OCR ML Kit, SQLite, grafik laporan, ekspor CSV, dan login Google Firebase opsional tanpa GetX.
+description: Aplikasi pencatat pemasukan dan pengeluaran pribadi berbasis Flutter, Dart, GetX, SQLite, Firebase Auth, Cloud Firestore, ML Kit OCR, dan Notifikasi Pengingat Harian.
 publish_to: "none"
 version: 1.0.0+1
 
@@ -9,9 +9,13 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  get: ^4.7.3
   sqflite: ^2.4.1
+  sqflite_common_ffi: ^2.4.1
+  sqflite_common_ffi_web: ^1.2.1
   path: ^1.9.1
   path_provider: ^2.1.5
+  shared_preferences: ^2.5.6
   google_mlkit_text_recognition: ^1.0.1
   image_picker: ^1.2.4
   fl_chart: ^1.3.2
@@ -20,7 +24,11 @@ dependencies:
   connectivity_plus: ^6.1.3
   firebase_core: ^4.0.0
   firebase_auth: ^6.0.1
+  cloud_firestore: ^6.0.0
   google_sign_in: ^7.2.0
+  flutter_local_notifications: ^18.0.1
+  timezone: ^0.10.0
+  flutter_timezone: ^5.1.1
 
 dev_dependencies:
   flutter_test:

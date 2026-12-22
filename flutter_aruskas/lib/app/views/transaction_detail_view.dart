@@ -1,35 +1,19 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
-import '../controllers/auth_controller.dart';
 import '../controllers/finance_controller.dart';
 import '../models/transaction_model.dart';
-import '../services/database_service.dart';
-import '../services/ocr_service.dart';
+import '../routes/app_routes.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
-import 'transaction_form_view.dart';
+import '../utils/platform_file_helper.dart';
 
-class TransactionDetailView extends StatelessWidget {
-  const TransactionDetailView({
-    super.key,
-    required this.transaction,
-    required this.financeController,
-    required this.databaseService,
-    required this.ocrService,
-    required this.authController,
-  });
-
-  final TransactionModel transaction;
-  final FinanceController financeController;
-  final DatabaseService databaseService;
-  final OcrService ocrService;
-  final AuthController authController;
+class TransactionDetailView extends GetView<FinanceController> {
+  const TransactionDetailView({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final tx = transaction;
+    final tx = Get.arguments as TransactionModel;
     final isIncome = tx.type == TransactionType.income;
     final amountColor =
         isIncome ? AppTheme.emeraldPrimary : AppTheme.expenseCoral;
@@ -38,8 +22,7 @@ class TransactionDetailView extends StatelessWidget {
     final badgeFg =
         isIncome ? AppTheme.onEmeraldContainer : AppTheme.onExpenseContainer;
 
-    final hasReceipt = (tx.receiptImagePath ?? '').isNotEmpty &&
-        File(tx.receiptImagePath!).existsSync();
+    final hasReceipt = localFileExists(tx.receiptImagePath);
 
     return Scaffold(
       appBar: AppBar(
@@ -47,23 +30,14 @@ class TransactionDetailView extends StatelessWidget {
         actions: [
           IconButton(
             onPressed: () {
-              Navigator.of(context).pushReplacement<String, void>(
-                MaterialPageRoute(
-                  builder: (_) => TransactionFormView(
-                    databaseService: databaseService,
-                    ocrService: ocrService,
-                    authController: authController,
-                    financeController: financeController,
-                    initialTransaction: tx,
-                  ),
-                ),
-              );
+              Get.back();
+              Get.toNamed(Routes.transactionForm, arguments: tx);
             },
             icon: const Icon(Icons.edit_rounded),
             tooltip: 'Edit transaksi',
           ),
           IconButton(
-            onPressed: () => _confirmDelete(context, tx),
+            onPressed: () => _confirmDelete(tx),
             icon: const Icon(Icons.delete_rounded, color: AppTheme.expenseCoral),
             tooltip: 'Hapus transaksi',
           ),
@@ -78,23 +52,41 @@ class TransactionDetailView extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: badgeBg,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      tx.type.label,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: badgeFg,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badgeBg,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          tx.type.label,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: badgeFg,
+                          ),
+                        ),
                       ),
-                    ),
+                      if (tx.userId != 'local_guest')
+                        Chip(
+                          avatar: Icon(
+                            tx.syncStatus == SyncStatus.synced
+                                ? Icons.cloud_done_outlined
+                                : Icons.cloud_upload_outlined,
+                            size: 16,
+                          ),
+                          label: Text(
+                            tx.syncStatus.label,
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   Text(
@@ -142,10 +134,7 @@ class TransactionDetailView extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Catatan',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+                    Text('Catatan', style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 4),
                     Text(tx.notes, style: Theme.of(context).textTheme.bodyLarge),
                   ],
@@ -167,23 +156,24 @@ class TransactionDetailView extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     GestureDetector(
-                      onTap: () => showDialog<void>(
-                        context: context,
-                        builder: (dialogContext) => Dialog.fullscreen(
+                      onTap: () => Get.dialog(
+                        Dialog.fullscreen(
                           backgroundColor: Colors.black,
                           child: Stack(
                             children: [
                               Center(
                                 child: InteractiveViewer(
-                                  child: Image.file(File(tx.receiptImagePath!)),
+                                  child: buildReceiptImageWidget(
+                                    tx.receiptImagePath!,
+                                    fit: BoxFit.contain,
+                                  ),
                                 ),
                               ),
                               Positioned(
                                 top: 24,
                                 right: 16,
                                 child: IconButton(
-                                  onPressed: () =>
-                                      Navigator.of(dialogContext).pop(),
+                                  onPressed: () => Get.back(),
                                   icon: const Icon(
                                     Icons.close_rounded,
                                     color: Colors.white,
@@ -198,8 +188,8 @@ class TransactionDetailView extends StatelessWidget {
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(12),
-                        child: Image.file(
-                          File(tx.receiptImagePath!),
+                        child: buildReceiptImageWidget(
+                          tx.receiptImagePath!,
                           height: 220,
                           width: double.infinity,
                           fit: BoxFit.cover,
@@ -234,21 +224,24 @@ class TransactionDetailView extends StatelessWidget {
     );
   }
 
-  Future<void> _confirmDelete(BuildContext context, TransactionModel tx) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
+  void _confirmDelete(TransactionModel tx) {
+    Get.dialog(
+      AlertDialog(
         title: const Text('Hapus Transaksi?'),
         content: const Text(
-          'Transaksi dan foto nota terkait akan dihapus permanen dari penyimpanan lokal.',
+          'Transaksi dan foto nota terkait akan dihapus dari perangkat dan Cloud Firestore.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
+            onPressed: () => Get.back(),
             child: const Text('Batal'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
+            onPressed: () async {
+              Get.back();
+              await controller.deleteTransaction(tx);
+              Get.back();
+            },
             child: const Text(
               'Hapus',
               style: TextStyle(color: AppTheme.expenseCoral),
@@ -257,12 +250,5 @@ class TransactionDetailView extends StatelessWidget {
         ],
       ),
     );
-
-    if (confirmed == true) {
-      final result = await financeController.deleteTransaction(tx);
-      if (context.mounted) {
-        Navigator.of(context).pop(result.message);
-      }
-    }
   }
 }

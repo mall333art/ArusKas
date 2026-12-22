@@ -1,50 +1,41 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../controllers/auth_controller.dart';
 import '../controllers/finance_controller.dart';
-import '../models/transaction_model.dart';
+import '../routes/app_routes.dart';
 import '../services/connectivity_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import 'widgets/shared_widgets.dart';
 
-class HomeView extends StatelessWidget {
-  const HomeView({
-    super.key,
-    required this.financeController,
-    required this.authController,
-    required this.connectivityService,
-    required this.onOpenForm,
-    required this.onOpenDetail,
-  });
-
-  final FinanceController financeController;
-  final AuthController authController;
-  final ConnectivityService connectivityService;
-  final Future<void> Function({bool openCamera}) onOpenForm;
-  final Future<void> Function(TransactionModel tx) onOpenDetail;
+class HomeView extends GetView<FinanceController> {
+  const HomeView({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        financeController,
-        authController,
-        connectivityService.isOnline,
-      ]),
-      builder: (context, _) {
-        final monthly = financeController.monthlyTransactions;
-        final recent = monthly.take(5).toList();
+    final authController = Get.find<AuthController>();
+    final connectivity = Get.find<ConnectivityService>();
 
-        return RefreshIndicator(
-          onRefresh: financeController.loadTransactions,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
+    return Obx(() {
+      final monthly = controller.monthlyTransactions;
+      final recent = monthly.take(5).toList();
+
+      return RefreshIndicator(
+        onRefresh: () async {
+          await controller.loadTransactions();
+          if (!authController.isGuest && connectivity.isOnline.value) {
+            await controller.syncWithFirestore(showFeedback: false);
+          }
+        },
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
@@ -56,110 +47,121 @@ class HomeView extends StatelessWidget {
                       ),
                       Text(
                         'Halo, ${authController.displayName}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ],
                   ),
-                  ConnectivityStatusPill(
-                    isOnline: connectivityService.isOnline.value,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              MonthSelectorHeader(
-                year: financeController.selectedYear,
-                month: financeController.selectedMonth,
-                onPrevious: () => financeController.shiftMonth(-1),
-                onNext: () => financeController.shiftMonth(1),
-              ),
-              const SizedBox(height: 14),
-              _HeroBalanceCard(
-                netBalance: financeController.netBalance,
-                totalIncome: financeController.totalIncome,
-                totalExpense: financeController.totalExpense,
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () => onOpenForm(openCamera: true),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                      ),
-                      icon: const Icon(Icons.document_scanner_rounded),
-                      label: const Text('Scan Nota'),
+                ),
+                const SizedBox(width: 8),
+                ConnectivityStatusPill(isOnline: connectivity.isOnline.value),
+              ],
+            ),
+            if (controller.isSyncing.value) ...[
+              const SizedBox(height: 10),
+              const LinearProgressIndicator(),
+            ],
+            const SizedBox(height: 14),
+            MonthSelectorHeader(
+              year: controller.selectedYear.value,
+              month: controller.selectedMonth.value,
+              onPrevious: () => controller.shiftMonth(-1),
+              onNext: () => controller.shiftMonth(1),
+            ),
+            const SizedBox(height: 14),
+            _HeroBalanceCard(
+              netBalance: controller.netBalance,
+              totalIncome: controller.totalIncome,
+              totalExpense: controller.totalExpense,
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => Get.toNamed(
+                      Routes.transactionForm,
+                      arguments: {'openCamera': true},
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => onOpenForm(),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                      ),
-                      icon: const Icon(Icons.edit_note_rounded),
-                      label: const Text('Catat Manual'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
                     ),
+                    icon: const Icon(Icons.document_scanner_rounded),
+                    label: const Text('Scan Nota'),
                   ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Transaksi Terbaru',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  if (monthly.isNotEmpty)
-                    TextButton(
-                      onPressed: () => financeController.setTab(1),
-                      child: const Text('Lihat Semua'),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => Get.toNamed(Routes.transactionForm),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
                     ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (financeController.isLoading)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 32),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (financeController.errorMessage != null)
-                EmptyStateCard(
-                  icon: Icons.error_outline_rounded,
-                  title: 'Gagal Memuat Data',
-                  description: financeController.errorMessage!,
-                  actionLabel: 'Coba Lagi',
-                  onAction: financeController.loadTransactions,
-                )
-              else if (recent.isEmpty)
-                EmptyStateCard(
-                  icon: Icons.account_balance_wallet_rounded,
-                  title: 'Belum ada catatan bulan ini',
-                  description:
-                      'Mulai dengan memindai struk belanja atau catat pemasukan dan pengeluaran secara manual.',
-                  actionLabel: 'Catat Manual',
-                  onAction: () => onOpenForm(),
-                )
-              else
-                ...recent.map(
-                  (tx) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: TransactionRowCard(
-                      transaction: tx,
-                      onTap: () => onOpenDetail(tx),
+                    icon: const Icon(Icons.edit_note_rounded),
+                    label: const Text('Catat Manual'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Transaksi Terbaru',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                if (monthly.isNotEmpty)
+                  TextButton(
+                    onPressed: () => controller.setTab(1),
+                    child: const Text('Lihat Semua'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (controller.isLoading.value)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (controller.errorMessage.value != null)
+              EmptyStateCard(
+                icon: Icons.error_outline_rounded,
+                title: 'Gagal Memuat Data',
+                description: controller.errorMessage.value!,
+                actionLabel: 'Coba Lagi',
+                onAction: controller.loadTransactions,
+              )
+            else if (recent.isEmpty)
+              EmptyStateCard(
+                icon: Icons.account_balance_wallet_rounded,
+                title: 'Belum ada catatan bulan ini',
+                description:
+                    'Mulai dengan memindai struk belanja atau catat pemasukan dan pengeluaran secara manual.',
+                actionLabel: 'Catat Manual',
+                onAction: () => Get.toNamed(Routes.transactionForm),
+              )
+            else
+              ...recent.map(
+                (tx) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: TransactionRowCard(
+                    transaction: tx,
+                    onTap: () => Get.toNamed(
+                      Routes.transactionDetail,
+                      arguments: tx,
                     ),
                   ),
                 ),
-            ],
-          ),
-        );
-      },
-    );
+              ),
+          ],
+        ),
+      );
+    });
   }
 }
 

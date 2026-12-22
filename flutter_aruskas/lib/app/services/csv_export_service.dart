@@ -1,15 +1,11 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:intl/intl.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../models/transaction_model.dart';
+import '../utils/platform_file_helper.dart';
 
-class CsvExportService {
+class CsvExportService extends GetxService {
   static final DateFormat _csvDate = DateFormat('yyyy-MM-dd');
 
   String buildCsvContent(List<TransactionModel> transactions) {
@@ -17,7 +13,8 @@ class CsvExportService {
     buffer.write('\uFEFF');
     buffer.writeln('Tanggal,Tipe,Judul,Kategori,Nominal (IDR),Catatan,Memiliki Nota');
     for (final tx in transactions) {
-      final dateStr = _csvDate.format(DateTime.fromMillisecondsSinceEpoch(tx.transactionDate));
+      final dateStr =
+          _csvDate.format(DateTime.fromMillisecondsSinceEpoch(tx.transactionDate));
       final hasReceipt = (tx.receiptImagePath ?? '').isNotEmpty ? 'Ya' : 'Tidak';
       buffer.write('${_escape(dateStr)},');
       buffer.write('${_escape(tx.type.label)},');
@@ -30,31 +27,18 @@ class CsvExportService {
     return buffer.toString();
   }
 
-  Future<File> exportToTempFile(String fileName, List<TransactionModel> transactions) async {
-    final dir = await getTemporaryDirectory();
-    final filePath = p.join(dir.path, fileName);
-    final file = File(filePath);
-    await file.writeAsString(buildCsvContent(transactions), encoding: utf8);
-    return file;
-  }
-
   Future<void> shareCsvReport({
     required BuildContext context,
     required String fileName,
     required String monthLabel,
     required List<TransactionModel> transactions,
   }) async {
-    final box = context.findRenderObject() as RenderBox?;
-    final origin = box != null ? (box.localToGlobal(Offset.zero) & box.size) : null;
-    final file = await exportToTempFile(fileName, transactions);
-
-    await SharePlus.instance.share(
-      ShareParams(
-        text: 'Laporan Keuangan ArusKas - $monthLabel',
-        subject: 'Laporan $monthLabel',
-        files: [XFile(file.path, mimeType: 'text/csv')],
-        sharePositionOrigin: origin,
-      ),
+    final content = buildCsvContent(transactions);
+    await shareCsvPayload(
+      context: context,
+      fileName: fileName,
+      monthLabel: monthLabel,
+      csvContent: content,
     );
   }
 
