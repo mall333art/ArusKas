@@ -337,25 +337,31 @@ class FinanceController extends GetxController {
 
   int get netBalance => totalIncome - totalExpense;
 
-  int get totalReceiptsCount =>
-      allTransactions.where((e) => (e.receiptImagePath ?? '').isNotEmpty).length;
-
-  int get pendingSyncCount => allTransactions
-      .where((e) => e.syncStatus != SyncStatus.synced)
+  int get totalReceiptsCount => allTransactions
+      .where((e) => (e.receiptImagePath ?? '').isNotEmpty)
       .length;
 
-  List<CategorySummary> get expenseByCategory {
-    final totalExp = totalExpense;
+  int get pendingSyncCount =>
+      allTransactions.where((e) => e.syncStatus != SyncStatus.synced).length;
+
+  List<CategorySummary> get expenseByCategory =>
+      _summarizeByCategory(TransactionType.expense, totalExpense);
+
+  List<CategorySummary> get incomeByCategory =>
+      _summarizeByCategory(TransactionType.income, totalIncome);
+
+  List<CategorySummary> _summarizeByCategory(TransactionType type, int total) {
     final grouped = <String, int>{};
-    for (final tx
-        in monthlyTransactions.where((e) => e.type == TransactionType.expense)) {
-      grouped[tx.category] = (grouped[tx.category] ?? 0) + tx.amount;
+    for (final tx in monthlyTransactions.where((e) => e.type == type)) {
+      final raw = tx.category.trim();
+      final category = raw.isEmpty ? 'Lainnya' : raw;
+      grouped[category] = (grouped[category] ?? 0) + tx.amount;
     }
     final entries = grouped.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
     return entries.map((e) {
-      final pct = totalExp > 0 ? e.value / totalExp : 0.0;
+      final pct = total > 0 ? e.value / total : 0.0;
       return CategorySummary(
         category: e.key,
         totalAmount: e.value,
